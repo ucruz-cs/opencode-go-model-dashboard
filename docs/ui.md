@@ -63,6 +63,8 @@ Each point plots AA intelligence against the effective tokens per month for the 
 
 The dotted **Pareto line** joins the models that are not dominated on this chart: a model stays on the line only if no other model is both cheaper (more tokens for the same allowance) and more intelligent. Because the usage axis points towards cheaper models, the line descends from left to right. It is recomputed from the rows currently shown, so it changes with the plan, privacy and price-tier filters. Unlimited-usage models sit at the far right, where only the smartest of them can be on the line.
 
+With **All tiers** the line is priced at each model's cheapest tier by default; a **Pareto pricing** switch under the chart's usage scale swaps it to each model's highest tier. The switch only appears when the two frontiers differ, and the worst-price line can pull in a model without tiers — a tiered rival moving left can stop dominating it. Only one line is drawn at a time.
+
 Creator colours are deterministic — the same model keeps its colour no matter which filters are active.
 
 ## Refresh

@@ -215,14 +215,23 @@
               </p>
               <p id="chart-pareto-note" class="panel-sub chart-quadrant" hidden>
                 <span class="pareto-swatch"></span>
-                Pareto line — no model is both cheaper and more intelligent.
+                <span>Pareto line — no model is both cheaper and more intelligent.</span>
               </p>
             </div>
-            <div class="filter-group">
-              <span class="filter-title">Usage scale</span>
-              <div id="chart-scale" class="segmented" role="group" aria-label="Usage axis scale">
-                <button type="button" class="segmented-btn" data-scale="linear">Linear</button>
-                <button type="button" class="segmented-btn active" data-scale="log">Log</button>
+            <div class="chart-controls">
+              <div class="filter-group">
+                <span class="filter-title">Usage scale</span>
+                <div id="chart-scale" class="segmented" role="group" aria-label="Usage axis scale">
+                  <button type="button" class="segmented-btn active" data-scale="log">Log</button>
+                  <button type="button" class="segmented-btn" data-scale="linear">Linear</button>
+                </div>
+              </div>
+              <div class="filter-group" id="pareto-pricing-group" hidden>
+                <span class="filter-title">Pareto pricing</span>
+                <div id="pareto-pricing" class="segmented" role="group" aria-label="Pareto line pricing">
+                  <button type="button" class="segmented-btn active" data-pareto="cheapest" aria-pressed="true" title="Cheapest tier — off-peak or small context">Best price</button>
+                  <button type="button" class="segmented-btn" data-pareto="highest" aria-pressed="false" title="Highest tier — peak or large context">Worst price</button>
+                </div>
               </div>
             </div>
           </div>

@@ -6,6 +6,7 @@ const PLAN_LABELS = { go: "Go", plus: "Go Plus", teams: "Go Teams" };
 let privacyFilter = "all"; // "all" | "notraining" | "zdr"
 let tierFilter = "cheap"; // "cheap" | "both" | "expensive"
 let logX = true; // usage (tokens/mo) axis scale
+let paretoMode = "cheapest"; // "cheapest" | "highest" — which tier prices the Pareto line
 const charts = {};
 let currentVariants = [];
 
@@ -521,7 +522,7 @@ function renderCharts(rows) {
 
   const paretoNote = el("chart-pareto-note");
 
-  const { paretoCount } = buildScatter("chart-usage", points, {
+  const { paretoCount, canSwitch } = buildScatter("chart-usage", points, {
     xGetter: usageOf,
     yGetter: (m) => m.metrics.intelligence,
     xLabel: "Tokens / mo",
@@ -533,9 +534,18 @@ function renderCharts(rows) {
     connectors,
     quadrant,
     showTiers: tierFilter === "both",
+    paretoMode,
   });
 
   if (paretoNote) paretoNote.hidden = paretoCount < 2;
+
+  const pricingSwitch = el("pareto-pricing-group");
+  if (pricingSwitch) pricingSwitch.hidden = !canSwitch;
+  for (const btn of document.querySelectorAll("#pareto-pricing .segmented-btn")) {
+    const active = btn.dataset.pareto === paretoMode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
 }
 
 const QUADRANT_FILL = "rgba(44, 147, 2, 0.07)";
@@ -671,6 +681,10 @@ function buildScatter(canvasId, rows, opts = {}) {
         tier: m.tier,
         tokens: pricing?.monthlyTokens ?? null,
         unlimited: isUnlimitedPricing(pricing),
+        baseId: m.baseId ?? m.id,
+        multipleTiers: Boolean(m.multipleTiers),
+        isCheapestTier: Boolean(m.isCheapestTier),
+        mostExpensive: Boolean(opts.showTiers && m.multipleTiers && m.isMostExpensiveTier),
         hollow: Boolean(
           opts.showTiers &&
             m.multipleTiers &&
@@ -702,7 +716,28 @@ function buildScatter(canvasId, rows, opts = {}) {
 
   // Non-dominated models: drawn by paretoLinePlugin between the quadrant fill
   // and the model dots, so it needs no dataset (and no legend/tooltip entry).
-  const frontier = paretoFrontier(points);
+  // In the all-tiers view the line is priced at each model's highest tier by
+  // default; the cheapest-tier line is offered when the two differ.
+  const cheapPoints = opts.showTiers
+    ? points.filter((p) => p.isCheapestTier || !p.multipleTiers)
+    : points;
+  const dearPoints = opts.showTiers
+    ? points.filter((p) => p.mostExpensive || !p.multipleTiers)
+    : points;
+
+  const cheapestFrontier = paretoFrontier(cheapPoints);
+  const dearestFrontier = paretoFrontier(dearPoints);
+  const canSwitch =
+    Boolean(opts.showTiers) &&
+    (dearestFrontier.length !== cheapestFrontier.length ||
+      dearestFrontier.some(
+        (p, i) =>
+          p.baseId !== cheapestFrontier[i].baseId ||
+          p.x !== cheapestFrontier[i].x,
+      ));
+
+  const frontier =
+    opts.paretoMode === "highest" ? dearestFrontier : cheapestFrontier;
 
   if (charts[canvasId]) charts[canvasId].destroy();
   charts[canvasId] = new Chart(el(canvasId), {
@@ -772,7 +807,7 @@ function buildScatter(canvasId, rows, opts = {}) {
     },
   });
 
-  return { paretoCount: frontier.length };
+  return { paretoCount: frontier.length, canSwitch };
 }
 
 function round(v) {
@@ -978,6 +1013,13 @@ function wireControls() {
       for (const other of document.querySelectorAll("#chart-scale .segmented-btn")) {
         other.classList.toggle("active", other === btn);
       }
+      render();
+    });
+  }
+
+  for (const btn of document.querySelectorAll("#pareto-pricing .segmented-btn")) {
+    btn.addEventListener("click", () => {
+      paretoMode = btn.dataset.pareto;
       render();
     });
   }

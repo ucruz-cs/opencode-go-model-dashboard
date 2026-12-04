@@ -410,6 +410,8 @@ td .model-id { color: var(--muted); font-size: 12px; }
 .chart-panel .panel-heading { margin-bottom: 12px; }
 .chart-panel .panel-head { align-items: flex-start; flex-wrap: wrap; }
 .chart-panel .panel-head .panel-heading { margin-bottom: 0; }
+.chart-controls { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.chart-controls .filter-group[hidden] { display: none; }
 .chart-box { position: relative; height: 440px; }
 .chart-quadrant { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .chart-quadrant[hidden] { display: none; }
