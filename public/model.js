@@ -1,0 +1,296 @@
+/**
+ * View-model helpers: turn the /api/dashboard payload into the values the table,
+ * cards and chart display. No DOM and no Chart.js, so this module can be
+ * exercised on its own.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* Pricing projection                                                          */
+/* -------------------------------------------------------------------------- */
+
+/** Pricing for one tier under the selected subscription plan. */
+function planPricing(tier, planName) {
+  return tier.plans?.[planName] ?? tier.plans?.go ?? tier.pricing ?? null;
+}
+
+/** Blended price used to order tiers; unpriced tiers sort last. */
+function tierBlend(pricing) {
+  if (!pricing) return Infinity;
+  if (pricing.unlimited) return 0;
+  return pricing.blended ?? Infinity;
+}
+
+/** Every tier for a model, with a synthetic single tier for legacy/unpriced entries. */
+function modelTiers(model) {
+  if (model.tiers?.length) return model.tiers;
+  return [
+    {
+      tier: null,
+      kind: null,
+      pricing: model.pricing,
+      plans: model.plans ?? { go: model.pricing },
+    },
+  ];
+}
+
+/**
+ * Expand a base model into the variant rows required by the current tier filter.
+ * "both" keeps every tier; otherwise only the lowest/highest blended price.
+ *
+ * Each returned row carries `pricing` already resolved for `plan`, so callers
+ * read `model.pricing` directly instead of re-resolving the plan.
+ */
+export function tierVariants(model, { plan = "go", tierFilter = "cheap" } = {}) {
+  const allTiers = modelTiers(model).map((tier, index) => ({
+    ...tier,
+    index,
+    active: planPricing(tier, plan),
+  }));
+
+  const blends = allTiers.map((t) => tierBlend(t.active));
+  const min = Math.min(...blends);
+  const max = Math.max(...blends);
+
+  let selected = allTiers;
+  if (tierFilter !== "both" && allTiers.length > 1) {
+    const pick = (a, b) =>
+      tierFilter === "expensive"
+        ? tierBlend(b.active) > tierBlend(a.active)
+          ? b
+          : a
+        : tierBlend(b.active) < tierBlend(a.active)
+          ? b
+          : a;
+    selected = [allTiers.reduce(pick)];
+  }
+
+  return selected.map((tier) => ({
+    ...model,
+    baseId: model.id,
+    tier: tier.tier,
+    tierIndex: tier.index,
+    pricing: tier.active,
+    isCheapestTier: tierBlend(tier.active) === min,
+    isMostExpensiveTier: tierBlend(tier.active) === max,
+    multipleTiers: allTiers.length > 1,
+  }));
+}
+
+/** Display label for a variant, including its tier qualifier when present. */
+export function variantLabel(model) {
+  return model.tier ? `${model.name} (${model.tier})` : model.name;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Formatting                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const fmt = {
+  num: (v, d = 1) => (v == null ? "–" : v.toFixed(d)),
+};
+
+export function fmtBlended(pricing) {
+  if (!pricing || pricing.blended == null) return "–";
+  const v = pricing.blended;
+  if (v === 0) return "$0";
+  return `$${v < 1 ? v.toFixed(3) : v.toFixed(2)}`;
+}
+
+/** Unlimited models have no finite tokens/month figure. */
+export function isUnlimitedPricing(pricing) {
+  return (
+    Boolean(pricing?.unlimited) ||
+    (pricing?.blended === 0 && pricing?.monthlyTokens == null)
+  );
+}
+
+/** Round up to the next 1/2/5 × 10^n so the unlimited cap lands on a clean value. */
+export function niceCeil(value) {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const exponent = Math.floor(Math.log10(value));
+  const base = 10 ** exponent;
+  const fraction = value / base;
+  const step = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+  return step * base;
+}
+
+export function fmtTokensValue(v) {
+  if (v == null) return "–";
+  if (v >= 1000) {
+    const b = v / 1000;
+    const digits = b < 10 ? 2 : b < 100 ? 1 : 0;
+    return `${b.toLocaleString(undefined, { maximumFractionDigits: digits })}B`;
+  }
+  const digits = v < 10 ? 1 : 0;
+  return `${v.toLocaleString(undefined, { maximumFractionDigits: digits })}M`;
+}
+
+export function fmtTokens(pricing) {
+  if (!pricing) return "–";
+  if (pricing.unlimited) return "∞";
+  return fmtTokensValue(pricing.monthlyTokens);
+}
+
+/** Only show a promo while its scheduled price change is still ahead. */
+function activePromo(promo) {
+  const startsAt = promo?.startsAt ? Date.parse(promo.startsAt) : NaN;
+  if (!Number.isFinite(startsAt) || startsAt <= Date.now()) return null;
+  return { ...promo, startsAt };
+}
+
+/** Format a promo boundary as a short UTC date. */
+function fmtPromoDate(ms) {
+  return new Date(ms).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Inline badge markup; `variant` maps to a `.badge.<variant>` style class. */
+export function badge(text, { variant = "", title = "" } = {}) {
+  const cls = variant ? `badge ${variant}` : "badge";
+  const attr = title ? ` title="${escapeHtml(title)}"` : "";
+  return `<span class="${cls}"${attr}>${escapeHtml(text)}</span>`;
+}
+
+/** "bonus" badge for a limited-time price discount. */
+export function promoBadge(model) {
+  const promo = activePromo(model.promo);
+  if (!promo) return "";
+  const pct = Math.round((1 - 1 / promo.factor) * 100);
+  const endsOn = fmtPromoDate(promo.startsAt - 86_400_000);
+  return badge("bonus", { variant: "warn", title: `${pct}% off until ${endsOn}` });
+}
+
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]),
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Creator colours                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Stable, distinct colour per model creator.
+ *
+ * Built for *even hue coverage* rather than raw maximum-separation: the wheel
+ * is sampled roughly every 30 degrees, lightness alternates between neighbours,
+ * and three neutral greys plus a yellow and an olive are included. The closest
+ * pair is ~9.1 apart in OKLab (the two neighbouring warms, orange/gold), and
+ * there are no unintentionally muddy near-neighbours — the previous list had
+ * e.g. "#2f6feb" vs "#2563eb" at only 3.1.
+ *
+ * Keep pairs well separated if you edit this, especially within one hue family.
+ */
+const CREATOR_PALETTE = [
+  "#E14754", // red
+  "#F58B4B", // orange
+  "#ECAA0B", // yellow / gold
+  "#989900", // olive
+  "#2C9302", // green
+  "#14532D", // deep green
+  "#31BE98", // teal
+  "#0891B2", // cyan
+  "#236ADE", // blue
+  "#9476FE", // violet
+  "#AE42C5", // magenta
+  "#F46EB4", // pink
+  "#94A3B8", // light grey
+  "#64748B", // mid grey
+  "#334155", // dark slate
+  "#8B5E3C", // brown
+];
+
+/**
+ * Probe offset used to resolve palette collisions. Coprime with the palette
+ * length, so probing visits every slot, and far enough from +1 that a clash
+ * resolves to a very different colour instead of a neighbouring hue.
+ */
+const PROBE_STRIDE = 7;
+
+const NEUTRAL_COLOR = "#9aa4b2";
+
+let creatorColors = new Map();
+
+function hashString(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/**
+ * Deterministic, collision-free colour per creator. Starts from a hash of the
+ * name and probes with a coprime stride for a free slot, so colours stay stable
+ * per creator while never clashing (as long as there are fewer creators than
+ * palette entries).
+ *
+ * Call with the full model list so colours do not change when filters do.
+ */
+export function refreshCreatorColors(models) {
+  const creators = [...new Set(models.map((m) => m.creator).filter(Boolean))].sort();
+  const map = new Map();
+  const used = new Set();
+  for (const creator of creators) {
+    let idx = hashString(creator) % CREATOR_PALETTE.length;
+    let tries = 0;
+    while (used.has(idx) && tries < CREATOR_PALETTE.length) {
+      idx = (idx + PROBE_STRIDE) % CREATOR_PALETTE.length;
+      tries += 1;
+    }
+    used.add(idx);
+    map.set(creator, CREATOR_PALETTE[idx]);
+  }
+  creatorColors = map;
+  return map;
+}
+
+export function colorFor(creator) {
+  if (!creator) return NEUTRAL_COLOR;
+  return creatorColors.get(creator) ?? NEUTRAL_COLOR;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Chart math                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export function round(v) {
+  return typeof v === "number" ? Math.round(v * 100) / 100 : v;
+}
+
+/** Median of a numeric array, or null when it is empty. */
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Non-dominated models on (tokens/mo, intelligence): keep a model only when no
+ * other model offers both more tokens (i.e. is cheaper) and a higher score.
+ *
+ * Cheaper means further right, so the frontier is walked from the cheapest
+ * point leftwards, keeping each strictly smarter model. Returned left to right,
+ * intelligence descending.
+ */
+export function paretoFrontier(points) {
+  const sorted = points
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+    .sort((a, b) => b.x - a.x || b.y - a.y);
+
+  const out = [];
+  let bestY = -Infinity;
+  for (const p of sorted) {
+    if (p.y > bestY) {
+      out.push(p);
+      bestY = p.y;
+    }
+  }
+  return out.reverse();
+}

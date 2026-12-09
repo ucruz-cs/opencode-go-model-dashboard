@@ -18,7 +18,7 @@ Artificial Analysis speed and latency measurements are deliberately excluded: th
 
 The dashboard is built once at startup and then frozen in memory. Nothing is re-fetched until you press **Refresh** (or call `POST /api/refresh`):
 
-- `cache/go.json` — parsed Go models and retention, tagged with `CACHE_VERSION` (currently `1.8` in `lib/goLimits.mjs`). Reused on every start; fetched live on Refresh, when the file is missing or empty, or when the version does not match.
+- `cache/go.json` — parsed Go models and retention, tagged with `CACHE_VERSION` (currently `1.9` in `lib/goLimits.mjs`). Reused on every start; fetched live on Refresh, when the file is missing or empty, or when the version does not match.
 - `cache/aa.json` — the full AA catalogue, tagged with `AA_CACHE_VERSION` (currently `2` in `lib/aaModels.mjs`). Same policy, plus one extra rule: a cached payload written for a different benchmark-suite version is refreshed once on startup. An empty catalogue is treated as no cache so a failed fetch is retried instead of being served forever.
 
 Both version checks compare for equality; bump the constant whenever the cached payload shape or the parser's meaning changes. Neither file is committed or redistributed — see the licensing section of the README.

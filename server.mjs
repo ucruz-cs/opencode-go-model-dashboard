@@ -12,6 +12,7 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 const state = {
   dashboard: null,
   refreshing: null,
+  refreshingForce: false,
 };
 
 /** Last successfully parsed OpenCode Go docs payload, restored from disk at startup. */
@@ -30,16 +31,20 @@ const MIME = {
   ".ico": "image/x-icon",
 };
 
-async function refresh({ force = false } = {}) {
+/**
+ * Load the OpenCode Go model list. The on-disk cache is reused at startup; only
+ * an explicit refresh fetches a new copy, and a missing or empty cache forces
+ * one fetch so the dashboard always has something to show.
+ *
+ * @returns {Promise<{ models: Array, fetchedAt: string|null, fromCache: boolean, warnings: string[] }>}
+ */
+async function loadGo(force) {
   const warnings = [];
+  let models = lastGo.models;
+  let fetchedAt = lastGo.fetchedAt;
+  let fetchedLive = false;
 
-  // OpenCode Go data: reuse the on-disk cache at startup. Only an explicit
-  // refresh (the Refresh button) fetches a new copy; if no cache exists yet,
-  // fetch once to populate it.
-  let goModels = lastGo.models;
-  let goFetchedAt = lastGo.fetchedAt;
-  let goFetchedLive = false;
-  if (force || goModels.length === 0) {
+  if (force || models.length === 0) {
     try {
       const parsed = await fetchGoData({
         modelsUrl: cfg.GO_MODELS_URL,
@@ -50,28 +55,45 @@ async function refresh({ force = false } = {}) {
         source: cfg.GO_MODELS_URL,
         docs: cfg.GO_DOCS_URL,
       });
-      goModels = parsed.models;
-      goFetchedAt = cache.fetchedAt;
-      goFetchedLive = true;
-      lastGo = { models: goModels, fetchedAt: goFetchedAt };
+      models = parsed.models;
+      fetchedAt = cache.fetchedAt;
+      fetchedLive = true;
+      lastGo = { models, fetchedAt };
     } catch (err) {
       warnings.push(`Could not load OpenCode Go data: ${err.message}`);
     }
   }
 
-  // Artificial Analysis: like the Go docs, the on-disk cache is reused for as
-  // long as it lasts. Only an explicit refresh (the Refresh button) fetches a
-  // new copy; if no cache exists yet, or it was written by another benchmark
-  // suite version, fetch once to populate it.
+  return {
+    models,
+    fetchedAt,
+    fromCache: !fetchedLive && models.length > 0,
+    warnings,
+  };
+}
+
+/**
+ * Load the Artificial Analysis catalogue. Like the Go list, the on-disk cache
+ * is reused until an explicit refresh, a benchmark-suite version mismatch, or
+ * no usable cache exists.
+ *
+ * @returns {Promise<{ models: Array, fetchedAt: string|null, tier: string|null, fromCache: boolean, warnings: string[] }>}
+ */
+async function loadAa(force) {
+  const warnings = [];
   const cached = readAaCache();
   const cacheIsCurrent = cached?.version === AA_CACHE_VERSION;
   let aa = cached ?? { models: [], fetchedAt: null, tier: null };
   let fromCache = Boolean(cached);
 
   if (!cfg.AA_API_KEY) {
-    warnings.push(
-      "No AA_API_KEY configured. Showing OpenCode Go models without benchmark data.",
-    );
+    // A cached catalogue is still usable without a key; only warn when there is
+    // nothing to show, so the banner does not claim benchmark data is missing.
+    if (!aa.models?.length) {
+      warnings.push(
+        "No AA_API_KEY configured. Showing OpenCode Go models without benchmark data.",
+      );
+    }
   } else if (!force && cacheIsCurrent) {
     fromCache = true;
   } else {
@@ -93,26 +115,45 @@ async function refresh({ force = false } = {}) {
     }
   }
 
-  const dashboard = buildDashboard(goModels, aa.models ?? [], {
+  return {
+    models: aa.models ?? [],
+    fetchedAt: aa.fetchedAt ?? null,
+    tier: aa.tier ?? null,
+    fromCache,
+    warnings,
+  };
+}
+
+/** Build the dashboard from both sources, including warnings and AA config. */
+async function refresh({ force = false } = {}) {
+  const [go, aa] = await Promise.all([loadGo(force), loadAa(force)]);
+
+  state.dashboard = buildDashboard(go.models, aa.models, {
     aaFetchedAt: aa.fetchedAt,
-    aaFromCache: fromCache,
+    aaFromCache: aa.fromCache,
     aaTier: aa.tier,
-    goDocsFetchedAt: goFetchedAt,
-    goDocsFromCache: !goFetchedLive && goModels.length > 0,
+    goDocsFetchedAt: go.fetchedAt,
+    goDocsFromCache: go.fromCache,
+    aaConfigured: Boolean(cfg.AA_API_KEY),
+    warnings: [...go.warnings, ...aa.warnings],
   });
-  dashboard.warnings = warnings;
-  dashboard.aaConfigured = Boolean(cfg.AA_API_KEY);
-  state.dashboard = dashboard;
-  return dashboard;
+  return state.dashboard;
 }
 
 /** Coalesce concurrent refreshes into one in-flight promise. */
-function refreshOnce(options) {
-  if (!state.refreshing) {
-    state.refreshing = refresh(options).finally(() => {
-      state.refreshing = null;
-    });
+function refreshOnce({ force = false } = {}) {
+  if (state.refreshing) {
+    // A forced request that lands on a non-forced refresh must not be dropped:
+    // wait for that one, then fetch.
+    if (!force || state.refreshingForce) return state.refreshing;
+    return state.refreshing.then(() => refreshOnce({ force: true }));
   }
+
+  state.refreshingForce = force;
+  state.refreshing = refresh({ force }).finally(() => {
+    state.refreshing = null;
+    state.refreshingForce = false;
+  });
   return state.refreshing;
 }
 
@@ -129,7 +170,9 @@ function serveStatic(req, res, pathname) {
   const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const target = path.resolve(PUBLIC_DIR, rel);
 
-  if (!target.startsWith(PUBLIC_DIR)) {
+  const insidePublic =
+    target === PUBLIC_DIR || target.startsWith(PUBLIC_DIR + path.sep);
+  if (!insidePublic) {
     res.writeHead(403);
     res.end("Forbidden");
     return;
@@ -173,28 +216,38 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/** "from cache" / "fetched live" / "unavailable" for the startup log. */
+function describeSource(fromCache, available) {
+  if (!available) return "unavailable";
+  return fromCache ? "from cache" : "fetched live";
+}
+
+function describeGo(dash) {
+  return describeSource(dash.goDocsFromCache, dash.counts.go > 0);
+}
+
+function describeAa(dash) {
+  if (!dash.aaConfigured) {
+    return dash.aaFetchedAt
+      ? "from cache — no API key"
+      : "not fetched — no API key";
+  }
+  return describeSource(dash.aaFromCache, Boolean(dash.aaFetchedAt));
+}
+
 server.listen(cfg.PORT, async () => {
   const url = `http://localhost:${cfg.PORT}`;
   console.log(`OpenCode Go · Artificial Analysis dashboard: ${url}`);
   if (!cfg.AA_API_KEY) {
-    console.warn("  ! AA_API_KEY is not set — add it to .env to load benchmark data.");
+    console.warn(
+      "  ! AA_API_KEY is not set — benchmark data will only come from cache.",
+    );
   }
   try {
     const dash = await refreshOnce({});
-    const goState = !dash.counts.go
-      ? "unavailable"
-      : dash.goDocsFromCache
-        ? "from cache"
-        : "fetched live";
-    console.log(`  Go data ${goState}`);
-    const aaState = !dash.aaConfigured
-      ? " (AA data not fetched — no API key)"
-      : dash.aaFromCache
-        ? " (AA data from cache)"
-        : " (AA data fetched live)";
+    console.log(`  Go data ${describeGo(dash)}`);
     console.log(
-      `  Loaded ${dash.counts.matched}/${dash.counts.go} Go chat models with benchmark data` +
-        aaState,
+      `  Loaded ${dash.counts.matched}/${dash.counts.go} Go chat models with benchmark data (AA data ${describeAa(dash)})`,
     );
     console.log(`  Pricing (effective) available for ${dash.counts.priced} models`);
     if (dash.counts.skippedNonChat) {
