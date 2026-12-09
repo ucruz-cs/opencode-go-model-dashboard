@@ -15,5 +15,9 @@
   "hy4": {
     "slug": "tencent-hy4",
     "note": "AA lists the stable Tencent Hy4 under a creator-prefixed slug"
+  },
+  "hy4-flash": {
+    "slug": "tencent-hy4-flash",
+    "note": "AA lists Tencent's Hy4 Flash under a creator-prefixed slug"
   }
 }
