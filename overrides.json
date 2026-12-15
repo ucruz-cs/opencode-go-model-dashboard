@@ -5,8 +5,8 @@
     "note": "AA only lists the 'Qwen3.8-Flash-Next' variant"
   },
   "deepseek-v4.1-flash": {
-    "slug": "deepseek-v4-1-flash-1017",
-    "note": "Go's model id now serves the 2026-10-17 (1017) checkpoint"
+    "slug": "deepseek-v4-1-flash-1214",
+    "note": "Go's model id now serves the 2026-12-14 (1214) checkpoint"
   },
   "beam-contributor": {
     "slug": "reflection-beam",
