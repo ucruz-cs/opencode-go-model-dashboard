@@ -81,6 +81,49 @@ export function variantLabel(model) {
   return model.tier ? `${model.name} (${model.tier})` : model.name;
 }
 
+/**
+ * Best all-rounder in the current view: a harmonic mean of range-normalised
+ * intelligence and range-normalised log10 tokens/month. The harmonic mean keeps
+ * a weak dimension from being masked by a strong one; both components get a
+ * 0.1 floor so the lowest model on an axis is not zeroed out.
+ *
+ * @returns {{ model: object, score: number } | null}
+ */
+export function pickAllRounder(models) {
+  const eligible = models.filter((m) => {
+    const pricing = m.pricing;
+    return (
+      m.metrics.intelligence != null &&
+      pricing &&
+      !pricing.unlimited &&
+      pricing.monthlyTokens > 0
+    );
+  });
+  if (!eligible.length) return null;
+
+  const intelligence = eligible.map((m) => m.metrics.intelligence);
+  const logTokens = eligible.map((m) => Math.log10(m.pricing.monthlyTokens));
+  const minIntelligence = Math.min(...intelligence);
+  const maxIntelligence = Math.max(...intelligence);
+  const minTokens = Math.min(...logTokens);
+  const maxTokens = Math.max(...logTokens);
+
+  const component = (value, min, max) => {
+    const span = max - min;
+    const normalised = span > 0 ? (value - min) / span : 1;
+    return 0.1 + 0.9 * normalised;
+  };
+
+  let best = null;
+  for (const model of eligible) {
+    const i = component(model.metrics.intelligence, minIntelligence, maxIntelligence);
+    const t = component(Math.log10(model.pricing.monthlyTokens), minTokens, maxTokens);
+    const score = (2 * i * t) / (i + t);
+    if (!best || score > best.score) best = { model, score };
+  }
+  return best;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Formatting                                                                  */
 /* -------------------------------------------------------------------------- */

@@ -78,7 +78,10 @@
     </header>
 
     <main>
-      <div id="banner" class="banner" hidden></div>
+      <div id="banner" class="banner" hidden>
+        <span id="banner-text" class="banner-text"></span>
+        <button id="banner-close" class="banner-close" type="button" aria-label="Dismiss notification">×</button>
+      </div>
 
       <section class="cards">
         <div class="card card-count">
@@ -104,13 +107,13 @@
               <span class="best-key">Smartest <small>intelligence</small></span>
               <span id="stat-smartest" class="best-val">–</span>
             </li>
-            <li title="Normalised all-rounder score: (intelligence ÷ best intelligence) × (tokens/mo ÷ best tokens/mo). Both factors count — higher is better.">
-              <span class="best-key">All-rounder <small>intelligence × tokens</small></span>
-              <span id="stat-intel-token" class="best-val">–</span>
-            </li>
             <li>
               <span class="best-key">Most tokens <small>per month</small></span>
               <span id="stat-value" class="best-val">–</span>
+            </li>
+            <li title="Relative all-rounder score: harmonic mean of range-normalised intelligence and range-normalised log10 tokens/month among the models currently shown.">
+              <span class="best-key">All-rounder <small>balanced score</small></span>
+              <span id="stat-intel-token" class="best-val">–</span>
             </li>
           </ul>
         </div>

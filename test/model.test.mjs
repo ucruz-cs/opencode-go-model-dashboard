@@ -11,6 +11,7 @@ import {
   median,
   niceCeil,
   paretoFrontier,
+  pickAllRounder,
   promoBadge,
   refreshCreatorColors,
   tierVariants,
@@ -127,6 +128,72 @@ test("tierVariants treats unlimited pricing as cheapest", () => {
 test("variantLabel appends the tier qualifier", () => {
   assert.equal(variantLabel({ name: "Model", tier: "Peak" }), "Model (Peak)");
   assert.equal(variantLabel({ name: "Model", tier: null }), "Model");
+});
+
+function candidate(name, intelligence, tokens) {
+  return {
+    name,
+    metrics: { intelligence },
+    pricing: { unlimited: false, monthlyTokens: tokens },
+  };
+}
+
+test("pickAllRounder prefers a balanced model over one-dimensional extremes", () => {
+  const picked = pickAllRounder([
+    candidate("smartest", 100, 1),
+    candidate("cheapest", 1, 10000),
+    candidate("balanced", 50, 100),
+  ]);
+
+  assert.equal(picked.model.name, "balanced");
+  assert.ok(picked.score > 0.5);
+});
+
+test("pickAllRounder rewards more tokens at equal intelligence", () => {
+  const picked = pickAllRounder([
+    candidate("low", 40, 100),
+    candidate("high", 40, 1000),
+  ]);
+
+  assert.equal(picked.model.name, "high");
+});
+
+test("pickAllRounder returns score 1 for a single eligible model", () => {
+  const only = candidate("only", 42, 500);
+  assert.deepEqual(pickAllRounder([only]), { model: only, score: 1 });
+});
+
+test("pickAllRounder ignores ineligible models and empty views", () => {
+  assert.equal(pickAllRounder([]), null);
+  assert.equal(
+    pickAllRounder([
+      {
+        name: "unscored",
+        metrics: { intelligence: null },
+        pricing: { unlimited: false, monthlyTokens: 10 },
+      },
+    ]),
+    null,
+  );
+  assert.equal(
+    pickAllRounder([
+      {
+        name: "unlimited",
+        metrics: { intelligence: 30 },
+        pricing: { unlimited: true, monthlyTokens: null },
+      },
+    ]),
+    null,
+  );
+});
+
+test("pickAllRounder handles equal values without dividing by zero", () => {
+  const a = candidate("a", 30, 100);
+  const b = candidate("b", 30, 100);
+  const picked = pickAllRounder([a, b]);
+
+  assert.equal(picked.model, a);
+  assert.equal(picked.score, 1);
 });
 
 test("paretoFrontier keeps only non-dominated points, ordered left to right", () => {

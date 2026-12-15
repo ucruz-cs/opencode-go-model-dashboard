@@ -11,6 +11,7 @@ import {
   fmt,
   fmtBlended,
   fmtTokens,
+  pickAllRounder,
   promoBadge,
   refreshCreatorColors,
   tierVariants,
@@ -28,6 +29,8 @@ let tierFilter = "cheap"; // "cheap" | "both" | "expensive"
 let logX = true; // usage (tokens/mo) axis scale
 let paretoMode = "cheapest"; // "cheapest" | "highest" — which tier prices the Pareto line
 let currentVariants = [];
+/** Text of the banner the user dismissed for this page load; a reload resets it. */
+let dismissedBanner = null;
 
 /** Days after which cached benchmark data is flagged as stale in the banner. */
 const STALE_AFTER_DAYS = 7;
@@ -57,7 +60,7 @@ async function loadData(force = false) {
 
 function showBanner(text, isError = false) {
   const b = el("banner");
-  b.textContent = text;
+  el("banner-text").textContent = text;
   b.classList.toggle("error", isError);
   b.hidden = false;
 }
@@ -77,8 +80,9 @@ function renderBanner() {
     const days = Math.floor(ageMs / 86_400_000);
     problems.push(`Benchmark data is ${days} days old — press Refresh to update.`);
   }
-  if (problems.length) showBanner(problems.join(" "), !dashboard.aaConfigured);
-  else el("banner").hidden = true;
+  const text = problems.join(" ");
+  if (!text || text === dismissedBanner) el("banner").hidden = true;
+  else showBanner(text, !dashboard.aaConfigured);
 }
 
 function renderTimestamps() {
@@ -112,7 +116,7 @@ function maxIntelligenceOf(models) {
   return values.length ? Math.max(...values) : 100;
 }
 
-function renderStats(models, variants, unmatched, maxIntelligence) {
+function renderStats(models, variants, unmatched) {
   // Everything on the page is scoped to the plan + privacy filters.
   el("models-label").textContent = `Chat models in ${PLAN_LABELS[plan] ?? "Go"}`;
   const totalGo = models.length + unmatched.length;
@@ -135,27 +139,9 @@ function renderStats(models, variants, unmatched, maxIntelligence) {
     .filter((m) => m.metrics.intelligence != null)
     .sort((a, b) => b.metrics.intelligence - a.metrics.intelligence)[0];
 
-  // Normalised all-rounder score: intelligence and tokens are each scaled to
-  // the best value in the current set, then multiplied. Monotonic in both axes,
-  // so more intelligence or more tokens never hurts the score.
-  const eligible = variants.filter((m) => {
-    const p = m.pricing;
-    return m.metrics.intelligence != null && p && !p.unlimited && p.monthlyTokens > 0;
-  });
-  const maxTokens = eligible.length
-    ? Math.max(...eligible.map((m) => m.pricing.monthlyTokens))
-    : 0;
-  const allRounder =
-    maxTokens > 0 && maxIntelligence > 0
-      ? eligible
-          .map((m) => ({
-            model: m,
-            score:
-              (m.metrics.intelligence / maxIntelligence) *
-              (m.pricing.monthlyTokens / maxTokens),
-          }))
-          .sort((a, b) => b.score - a.score)[0]
-      : null;
+  // All-rounder: harmonic mean of range-normalised intelligence and
+  // range-normalised log tokens/month, relative to the current view.
+  const allRounder = pickAllRounder(variants);
 
   el("stat-value").textContent = bestValue
     ? `${fmtTokens(bestValue.pricing)} · ${variantLabel(bestValue)}`
@@ -216,7 +202,7 @@ function render() {
   // privacy filter changes; the legend only lists creators that are visible.
   refreshCreatorColors(dashboard.models);
 
-  renderStats(models, variants, unmatched, maxIntelligence);
+  renderStats(models, variants, unmatched);
   renderVariantNote(models, variants);
   renderTable(variants, maxIntelligence);
   renderLegend(models);
@@ -444,6 +430,10 @@ function wireSegmented(containerId, attribute, apply) {
 
 function wireControls() {
   el("refresh").addEventListener("click", () => loadData(true));
+  el("banner-close").addEventListener("click", () => {
+    dismissedBanner = el("banner-text").textContent;
+    el("banner").hidden = true;
+  });
 
   for (const info of document.querySelectorAll(".info")) {
     // Prevent clicks on an info icon inside a sortable <th> from sorting.

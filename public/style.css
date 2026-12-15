@@ -208,6 +208,9 @@ main { padding: 24px 28px 48px; max-width: 1400px; margin: 0 auto; }
 .muted { color: var(--muted); font-size: 13px; }
 
 .banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   padding: 12px 16px;
   border-radius: 10px;
   margin-bottom: 20px;
@@ -215,6 +218,21 @@ main { padding: 24px 28px 48px; max-width: 1400px; margin: 0 auto; }
   border: 1px solid #f0d9a8;
   color: #7a5a12;
 }
+.banner[hidden] { display: none; }
+.banner-text { flex: 1; min-width: 0; }
+.banner-close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: .65;
+}
+.banner-close:hover { opacity: 1; filter: none; }
 .banner.error { background: #fdecec; border-color: #f3c0c0; color: #8a2020; }
 
 .cards {

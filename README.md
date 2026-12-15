@@ -14,7 +14,7 @@ A small, dependency-free dashboard that shows how the chat models in your **Open
 - **Intelligence vs. tokens chart** — what a plan's monthly allowance buys you in practice, with a "most attractive" quadrant, a Pareto line through the models nothing beats on price and score, and a log/linear axis switch.
 - **Plan switch** — Go, Go Plus and Go Teams side by side. Token prices are the same across plans; only the monthly allowance changes.
 - **Filters** — hide models whose prompts may be used for training, keep only zero-retention models, or collapse price tiers to their cheapest or most expensive rate.
-- **Best-model cards** — smartest, best all-rounder (intelligence × tokens) and most tokens per month, for whatever is currently on screen.
+- **Best-model cards** — smartest, best all-rounder (a balanced intelligence/tokens score) and most tokens per month, for whatever is currently on screen.
 - **JSON API** — the page is rendered from `GET /api/dashboard`, so the same numbers can be scripted against.
 
 Only chat models are listed. Artificial Analysis' language benchmarks do not cover Go's decision or embedding endpoints, so those are excluded.
