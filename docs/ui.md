@@ -27,7 +27,7 @@ A banner appears at the top of the page when a fetch fails, when a cache is bein
 | **Data retention** | `ZDR` (zero-day retention), a day count such as `30d` (retained but not trained on), or `Contrib` (prompts may be used for training). Hover for the full detail. |
 | **Source** | Link to the model's page on Artificial Analysis. |
 
-Any column header can be sorted; empty values sort last. The Intelligence Index is v5.0 — an equally weighted average of Knowledge Work, Coding, Science and General. Models AA has not scored on the current version show `–`, are left out of the chart, and count as "matched, no score yet".
+Any column header can be sorted; empty values sort last. Sorting always uses a priority chain: the selected column in its chosen direction, then Intelligence descending unless Intelligence is the selected column, then Tokens / mo descending unless Tokens / mo is the selected column. The Intelligence Index is v5.0 — an equally weighted average of Knowledge Work, Coding, Science and General. Models AA has not scored on the current version show `–`, are left out of the chart, and count as "matched, no score yet".
 
 Artificial Analysis speed and latency numbers are intentionally absent: they describe AA's own inference, not OpenCode Go.
 

@@ -14,6 +14,7 @@ import {
   pickAllRounder,
   promoBadge,
   refreshCreatorColors,
+  sortRows,
   tierVariants,
   variantLabel,
 } from "../public/model.js";
@@ -130,6 +131,32 @@ test("variantLabel appends the tier qualifier", () => {
   assert.equal(variantLabel({ name: "Model", tier: null }), "Model");
 });
 
+function row(
+  name,
+  {
+    intelligence = null,
+    tokens = null,
+    unlimited = false,
+    blended = null,
+    engineering = null,
+    creator = "",
+    group = null,
+  } = {},
+) {
+  return {
+    name,
+    creator,
+    tierIndex: 0,
+    metrics: { intelligence, engineering },
+    pricing: { unlimited, monthlyTokens: unlimited ? null : tokens, blended },
+    privacy: group ? { group } : null,
+  };
+}
+
+function names(rows) {
+  return rows.map((r) => r.name);
+}
+
 function candidate(name, intelligence, tokens) {
   return {
     name,
@@ -194,6 +221,115 @@ test("pickAllRounder handles equal values without dividing by zero", () => {
 
   assert.equal(picked.model, a);
   assert.equal(picked.score, 1);
+});
+
+test("sortRows breaks equal intelligence by higher tokens/month", () => {
+  const rows = [
+    row("low", { intelligence: 50, tokens: 100 }),
+    row("smarter", { intelligence: 60, tokens: 5 }),
+    row("high", { intelligence: 50, tokens: 1000 }),
+  ];
+
+  assert.deepEqual(names(sortRows(rows)), ["smarter", "high", "low"]);
+  assert.deepEqual(names(rows), ["low", "smarter", "high"]);
+});
+
+test("sortRows keeps tokens/month descending when intelligence is ascending", () => {
+  const rows = [
+    row("low", { intelligence: 50, tokens: 100 }),
+    row("smarter", { intelligence: 60, tokens: 5 }),
+    row("high", { intelligence: 50, tokens: 1000 }),
+  ];
+
+  assert.deepEqual(
+    names(sortRows(rows, { key: "intelligence", dir: "asc" })),
+    ["high", "low", "smarter"],
+  );
+});
+
+test("sortRows uses tokens/month first, then intelligence descending", () => {
+  const rows = [
+    row("p", { intelligence: 20, tokens: 500 }),
+    row("q", { intelligence: 40, tokens: 200 }),
+    row("r", { intelligence: 50, tokens: 200 }),
+    row("s", { intelligence: 60, tokens: 100 }),
+  ];
+
+  assert.deepEqual(
+    names(sortRows(rows, { key: "monthlyTokens", dir: "desc" })),
+    ["p", "r", "q", "s"],
+  );
+  assert.deepEqual(
+    names(sortRows(rows, { key: "monthlyTokens", dir: "asc" })),
+    ["s", "r", "q", "p"],
+  );
+});
+
+test("sortRows chains the selected column, then intelligence, then tokens/month", () => {
+  const creatorRows = [
+    row("zeta-smart", { creator: "zeta", intelligence: 90, tokens: 1 }),
+    row("acme-low", { creator: "acme", intelligence: 50, tokens: 10 }),
+    row("acme-smart", { creator: "acme", intelligence: 60, tokens: 1 }),
+    row("acme-rich", { creator: "acme", intelligence: 50, tokens: 100 }),
+  ];
+  assert.deepEqual(
+    names(sortRows(creatorRows, { key: "creator", dir: "asc" })),
+    ["acme-smart", "acme-rich", "acme-low", "zeta-smart"],
+  );
+
+  const priceRows = [
+    row("cheap-low", { blended: 1, intelligence: 40, tokens: 100 }),
+    row("cheap-rich-low", { blended: 1, intelligence: 40, tokens: 500 }),
+    row("cheap-smart", { blended: 1, intelligence: 50, tokens: 1 }),
+    row("expensive", { blended: 5, intelligence: 90, tokens: 1000 }),
+  ];
+  assert.deepEqual(
+    names(sortRows(priceRows, { key: "blended", dir: "asc" })),
+    ["cheap-smart", "cheap-rich-low", "cheap-low", "expensive"],
+  );
+});
+
+test("sortRows puts empty values last and ranks unlimited tokens ahead when descending", () => {
+  const rows = [
+    row("unscored", { intelligence: null, tokens: 9999 }),
+    row("unlimited", { intelligence: 50, unlimited: true }),
+    row("finite", { intelligence: 50, tokens: 20 }),
+    row("no-allowance", { intelligence: 50, tokens: null }),
+  ];
+
+  assert.deepEqual(
+    names(sortRows(rows)),
+    ["unlimited", "finite", "no-allowance", "unscored"],
+  );
+  assert.deepEqual(
+    names(
+      sortRows(
+        [
+          row("missing-high", { intelligence: null, tokens: 100 }),
+          row("missing-low", { intelligence: null, tokens: 10 }),
+        ],
+        { key: "monthlyTokens", dir: "asc" },
+      ),
+    ),
+    ["missing-low", "missing-high"],
+  );
+});
+
+test("sortRows preserves source order when every criterion ties", () => {
+  const same = {
+    creator: "acme",
+    intelligence: 50,
+    tokens: 100,
+    blended: 1,
+  };
+  const a = row("a", same);
+  const b = row("b", same);
+  const c = row("c", same);
+  const input = [a, b, c];
+  const output = sortRows(input, { key: "blended", dir: "asc" });
+
+  assert.deepEqual(output, input);
+  assert.notEqual(output, input);
 });
 
 test("paretoFrontier keeps only non-dominated points, ordered left to right", () => {

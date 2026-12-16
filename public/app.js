@@ -14,6 +14,7 @@ import {
   pickAllRounder,
   promoBadge,
   refreshCreatorColors,
+  sortRows,
   tierVariants,
   variantLabel,
 } from "./model.js";
@@ -211,24 +212,6 @@ function render() {
   renderCoverage();
 }
 
-function sortValue(m, key) {
-  if (key === "name") {
-    return `${m.name.toLowerCase()}\u0000${String(m.tierIndex ?? 0).padStart(2, "0")}`;
-  }
-  if (key === "creator") return (m.creator ?? "").toLowerCase();
-  if (key === "blended") return m.pricing?.blended ?? null;
-  if (key === "monthlyTokens") {
-    const p = m.pricing;
-    if (p?.unlimited) return Infinity;
-    return p?.monthlyTokens ?? null;
-  }
-  if (key === "retention") {
-    if (!m.privacy) return null;
-    return m.privacy.group === "zdr" ? 3 : m.privacy.group === "retained" ? 2 : 1;
-  }
-  return m.metrics[key];
-}
-
 /** Whether a model passes the current privacy filter. */
 function passesPrivacy(privacy) {
   if (privacyFilter === "all") return true;
@@ -244,20 +227,6 @@ function filteredModels() {
 
 function filteredUnmatched() {
   return (dashboard.unmatched ?? []).filter((m) => passesPrivacy(m.privacy));
-}
-
-function visibleRows(rows) {
-  const dir = sortDir === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    const av = sortValue(a, sortKey);
-    const bv = sortValue(b, sortKey);
-    const aEmpty = av == null || av === "";
-    const bEmpty = bv == null || bv === "";
-    if (aEmpty && bEmpty) return 0;
-    if (aEmpty) return 1; // nulls last
-    if (bEmpty) return -1;
-    return av < bv ? -dir : av > bv ? dir : 0;
-  });
 }
 
 /** Model name cell: name with tier/variant/mapped/bonus badges, plus the id. */
@@ -284,7 +253,7 @@ function renderTable(rows = currentVariants, max = maxIntelligenceOf(rows)) {
   const tbody = el("table").querySelector("tbody");
   tbody.innerHTML = "";
 
-  for (const m of visibleRows(rows)) {
+  for (const m of sortRows(rows, { key: sortKey, dir: sortDir })) {
     const tr = document.createElement("tr");
     const p = m.pricing;
     tr.innerHTML = `

@@ -81,6 +81,62 @@ export function variantLabel(model) {
   return model.tier ? `${model.name} (${model.tier})` : model.name;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Table ordering                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Value used to sort a table row by `key`; missing values become null. */
+function sortValue(m, key) {
+  if (key === "name") {
+    return `${m.name.toLowerCase()}\u0000${String(m.tierIndex ?? 0).padStart(2, "0")}`;
+  }
+  if (key === "creator") return (m.creator ?? "").toLowerCase();
+  if (key === "blended") return m.pricing?.blended ?? null;
+  if (key === "monthlyTokens") {
+    const p = m.pricing;
+    if (p?.unlimited) return Infinity;
+    return p?.monthlyTokens ?? null;
+  }
+  if (key === "retention") {
+    if (!m.privacy) return null;
+    return m.privacy.group === "zdr" ? 3 : m.privacy.group === "retained" ? 2 : 1;
+  }
+  return m.metrics?.[key] ?? null;
+}
+
+/** Compare two criterion values; empty values always sort last. */
+function compareValues(av, bv, dir) {
+  const aEmpty = av == null || av === "";
+  const bEmpty = bv == null || bv === "";
+  if (aEmpty && bEmpty) return 0;
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+  return av < bv ? -dir : av > bv ? dir : 0;
+}
+
+/**
+ * Order table rows by a priority chain: the selected column in its chosen
+ * direction, then Intelligence descending, then tokens/month descending
+ * (skipping whichever of the two is already the selected column).
+ */
+export function sortRows(rows, { key = "intelligence", dir = "desc" } = {}) {
+  const criteria = [{ key, dir: dir === "asc" ? 1 : -1 }];
+  if (key !== "intelligence") criteria.push({ key: "intelligence", dir: -1 });
+  if (key !== "monthlyTokens") criteria.push({ key: "monthlyTokens", dir: -1 });
+
+  return [...rows].sort((a, b) => {
+    for (const criterion of criteria) {
+      const result = compareValues(
+        sortValue(a, criterion.key),
+        sortValue(b, criterion.key),
+        criterion.dir,
+      );
+      if (result) return result;
+    }
+    return 0;
+  });
+}
+
 /**
  * Best all-rounder in the current view: a harmonic mean of range-normalised
  * intelligence and range-normalised log10 tokens/month. The harmonic mean keeps
