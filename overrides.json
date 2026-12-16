@@ -5,8 +5,12 @@
     "note": "AA only lists the 'Qwen3.8-Flash-Next' variant"
   },
   "deepseek-v4.1-flash": {
-    "slug": "deepseek-v4-1-flash-1214",
-    "note": "Go's model id now serves the 2026-12-14 (1214) checkpoint"
+    "slug": "deepseek-v4-1-flash",
+    "note": "AA lists the 2026-12-14 (1214) checkpoint under its plain slug"
+  },
+  "deepseek-v4.1-flash-fast": {
+    "slug": "deepseek-v4-1-flash",
+    "note": "Same 1214 weights as DeepSeek V4.1 Flash, served as a higher-throughput tier at 2x the token price; AA has no separate Fast entry"
   },
   "beam-contributor": {
     "slug": "reflection-beam",
