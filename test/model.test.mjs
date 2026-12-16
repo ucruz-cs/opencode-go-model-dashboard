@@ -21,6 +21,7 @@ import {
   tierVariants,
   tokenBarPercent,
   tokenRange,
+  unlimitedXFor,
   variantLabel,
 } from "../public/model.js";
 
@@ -485,6 +486,24 @@ test("resolveColumnWidths handles zero width and proportional shares", () => {
       1000,
     ),
   ).equal([900, 100]);
+});
+
+test("unlimitedXFor pads the largest finite value linearly by 5%", () => {
+  assert.equal(unlimitedXFor([100, 500], false), 525);
+  assert.equal(unlimitedXFor([100, 500]), 525);
+});
+
+test("unlimitedXFor extends 5% of the log span in log mode", () => {
+  const expected = 1000 * 10 ** 0.05;
+  assert.ok(Math.abs(unlimitedXFor([100, 1000], true) - expected) < 1e-9);
+});
+
+test("unlimitedXFor falls back to linear padding when the log span is zero", () => {
+  assert.equal(unlimitedXFor([], false), 1.05);
+  assert.equal(unlimitedXFor([], true), 1.05);
+  assert.equal(unlimitedXFor([500], true), 525);
+  assert.equal(unlimitedXFor([500, 500], true), 525);
+  assert.equal(unlimitedXFor([0, -5, 500], true), 525);
 });
 
 test("paretoFrontier keeps only non-dominated points, ordered left to right", () => {

@@ -319,6 +319,21 @@ export function intelligenceBarPercent(value, range) {
   return Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
 }
 
+/**
+ * X position for unlimited tokens/month points: 5% beyond the largest finite
+ * value, or 5% of the log span beyond it when the usage axis is logarithmic.
+ */
+export function unlimitedXFor(finiteTokens, logX = false) {
+  const values = finiteTokens.filter(
+    (value) => typeof value === "number" && Number.isFinite(value) && value > 0,
+  );
+  if (!values.length) return 1.05;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  if (logX && max > min) return max * (max / min) ** 0.05;
+  return max * 1.05;
+}
+
 /** Only show a promo while its scheduled price change is still ahead. */
 function activePromo(promo) {
   const startsAt = promo?.startsAt ? Date.parse(promo.startsAt) : NaN;

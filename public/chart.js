@@ -12,9 +12,9 @@ import {
   fmtTokensValue,
   isUnlimitedPricing,
   median,
-  niceCeil,
   paretoFrontier,
   round,
+  unlimitedXFor,
 } from "./model.js";
 
 /** Live Chart.js instances, keyed by canvas, so a re-render replaces, not stacks. */
@@ -169,7 +169,7 @@ export function drawUsageChart(canvas, rows, opts = {}) {
     .map((p) => p.monthlyTokens);
   const hasUnlimited = points.some((m) => isUnlimitedPricing(m.pricing));
   const unlimitedX = hasUnlimited
-    ? niceCeil(Math.max(...finiteTokens, 1) * 1.15)
+    ? unlimitedXFor(finiteTokens, Boolean(opts.logX))
     : null;
 
   const intelligenceValues = points
@@ -210,8 +210,12 @@ export function drawUsageChart(canvas, rows, opts = {}) {
     xLabel: "Tokens / mo",
     yLabel: "Intelligence Index",
     logX: Boolean(opts.logX),
-    fmtX: (value) =>
-      hasUnlimited && value >= unlimitedX * 0.999 ? "∞" : fmtTokensValue(value),
+    hasUnlimited: Boolean(hasUnlimited),
+    unlimitedMax: hasUnlimited ? unlimitedX : null,
+    fmtX: (value, index, ticks) =>
+      hasUnlimited && index === ticks.length - 1
+        ? "∞"
+        : fmtTokensValue(value),
     fmtY: (value) => value,
     connectors,
     quadrant,
@@ -223,7 +227,7 @@ export function drawUsageChart(canvas, rows, opts = {}) {
 }
 
 function buildScatter(canvas, rows, opts = {}) {
-  const { xGetter, yGetter, xLabel, yLabel } = opts;
+  const { xGetter, yGetter, xLabel, yLabel, hasUnlimited, unlimitedMax } = opts;
 
   const points = rows
     .map((m) => {
@@ -261,6 +265,7 @@ function buildScatter(canvas, rows, opts = {}) {
     return {
       label: creator,
       data: pts,
+      clip: false,
       backgroundColor: pts.map((p) => (p.hollow ? "#ffffff" : color)),
       borderColor: color,
       borderWidth: pts.map((p) => (p.hollow ? 2 : 0)),
@@ -305,6 +310,7 @@ function buildScatter(canvas, rows, opts = {}) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { right: 6 } },
         plugins: {
           legend: {
             display: true,
@@ -342,15 +348,31 @@ function buildScatter(canvas, rows, opts = {}) {
           x: {
             title: { display: true, text: xLabel },
             grid: { color: "#eef0f3" },
+            ...(hasUnlimited && unlimitedMax != null ? { max: unlimitedMax } : {}),
+            // Guarantee a final tick for the pinned ∞ point even when the
+            // generated ticks stop short of the axis maximum (e.g. log scale).
+            afterBuildTicks: (axis) => {
+              if (!hasUnlimited || !Number.isFinite(axis.max)) return;
+              const last = axis.ticks[axis.ticks.length - 1];
+              if (!last || last.value < axis.max) {
+                axis.ticks.push({ value: axis.max, major: true });
+              } else {
+                last.major = true;
+              }
+            },
             ticks: {
-              callback: (value) => (opts.fmtX ? opts.fmtX(value) : value),
+              callback: (value, index, ticks) =>
+                opts.fmtX ? opts.fmtX(value, index, ticks) : value,
               maxRotation: 0,
               autoSkip: true,
               maxTicksLimit: 8,
               padding: 6,
             },
             ...(opts.logX
-              ? { type: "logarithmic", grace: "8%" }
+              ? {
+                  type: "logarithmic",
+                  grace: hasUnlimited ? 0 : "8%",
+                }
               : { beginAtZero: true }),
           },
           y: {
