@@ -11,9 +11,12 @@ import {
   fmt,
   fmtBlended,
   fmtTokens,
+  intelligenceBarPercent,
+  intelligenceRange,
   pickAllRounder,
   promoBadge,
   refreshCreatorColors,
+  resolveColumnWidths,
   sortRows,
   tierVariants,
   tokenBarPercent,
@@ -27,6 +30,21 @@ let sortKey = "intelligence";
 let sortDir = "desc";
 let plan = "go"; // "go" | "plus" | "teams"
 const PLAN_LABELS = { go: "Go", plus: "Go Plus", teams: "Go Teams" };
+/** Base column shares, minimum widths and optional pixel caps for the table. */
+const TABLE_COLUMNS = [
+  { cls: "col-model", share: 21, min: 330 },
+  { cls: "col-creator", share: 8, min: 110, cap: 128 },
+  { cls: "col-intelligence", share: 12, min: 150, cap: 180 },
+  { cls: "col-engineering", share: 9, min: 130, cap: 136 },
+  { cls: "col-blended", share: 12, min: 165, cap: 170 },
+  { cls: "col-tokens", share: 21, min: 200 },
+  { cls: "col-retention", share: 11, min: 120, cap: 128 },
+  { cls: "col-source", share: 6, min: 65, cap: 72 },
+];
+const TABLE_MIN_WIDTH = TABLE_COLUMNS.reduce(
+  (sum, column) => sum + column.min,
+  0,
+);
 let privacyFilter = "all"; // "all" | "notraining" | "zdr"
 let tierFilter = "cheap"; // "cheap" | "both" | "expensive"
 let logX = true; // usage (tokens/mo) axis scale
@@ -111,14 +129,6 @@ function renderIndexVersion() {
   if (versionLabel) versionLabel.textContent = `v${indexVersion}`;
 }
 
-/** Largest intelligence score in the current set, used to scale the table bars. */
-function maxIntelligenceOf(models) {
-  const values = models
-    .map((m) => m.metrics.intelligence)
-    .filter((v) => v != null);
-  return values.length ? Math.max(...values) : 100;
-}
-
 function renderStats(models, variants, unmatched) {
   // Everything on the page is scoped to the plan + privacy filters.
   el("models-label").textContent = `Chat models in ${PLAN_LABELS[plan] ?? "Go"}`;
@@ -199,7 +209,7 @@ function render() {
   );
   currentVariants = variants;
   const unmatched = filteredUnmatched();
-  const maxIntelligence = maxIntelligenceOf(models);
+  const intelligenceScale = intelligenceRange(variants);
   const tokensScale = tokenRange(variants);
 
   // Colour palette is built from the full set so colours stay stable when the
@@ -208,7 +218,7 @@ function render() {
 
   renderStats(models, variants, unmatched);
   renderVariantNote(models, variants);
-  renderTable(variants, maxIntelligence, tokensScale);
+  renderTable(variants, intelligenceScale, tokensScale);
   renderLegend(models);
   renderCharts(variants);
   renderUnmatched(unmatched);
@@ -254,7 +264,7 @@ function creatorCell(m) {
 
 function renderTable(
   rows = currentVariants,
-  max = maxIntelligenceOf(rows),
+  intelligenceScale = intelligenceRange(rows),
   tokensScale = tokenRange(rows),
 ) {
   const tbody = el("table").querySelector("tbody");
@@ -266,7 +276,7 @@ function renderTable(
     tr.innerHTML = `
       <td>${modelNameCell(m)}</td>
       <td>${creatorCell(m)}</td>
-      <td class="num">${scoreCell(m.metrics.intelligence, max)}</td>
+      <td class="num">${scoreCell(m.metrics.intelligence, intelligenceScale)}</td>
       <td class="num">${fmt.num(m.metrics.engineering)}</td>
       <td class="num">${fmtBlended(p)}</td>
       <td class="num">${tokensCell(p, tokensScale)}</td>
@@ -279,18 +289,31 @@ function renderTable(
 
 /** Tokens/month cell with a bar scaled from the lowest to highest view value. */
 function tokensCell(pricing, range) {
+  const label = fmtTokens(pricing);
+  if (pricing?.unlimited) return meterCell(label, 100);
   const pct = tokenBarPercent(pricing, range);
-  if (pct == null) return fmtTokens(pricing);
-  return `<div class="bar-wrap"><span>${fmtTokens(pricing)}</span>
-    <span class="bar-track"><span class="bar" style="width:${pct}%"></span></span></div>`;
+  if (pct == null) return plainCell(label);
+  return meterCell(label, pct);
 }
 
-function scoreCell(value, max) {
-  if (value == null) return "–";
-  const scale = max ?? 100;
-  const pct = Math.max(0, Math.min(100, (value / scale) * 100));
-  return `<div class="bar-wrap"><span>${value.toFixed(1)}</span>
-    <span class="bar-track"><span class="bar" style="width:${pct}%"></span></span></div>`;
+/** Right-aligned plain value cell for non-bar values such as ∞ and –. */
+function plainCell(label) {
+  return `<span class="bar-plain">${label}</span>`;
+}
+
+/** Shared full-width meter with the value rendered inside the bar. */
+function meterCell(label, pct) {
+  const width = Math.max(0, Math.min(100, pct));
+  return `<div class="bar-wrap"><span class="bar-track">
+    <span class="bar" style="width:${width}%"></span>
+    <span class="bar-label">${label}</span>
+  </span></div>`;
+}
+
+function scoreCell(value, range) {
+  const pct = intelligenceBarPercent(value, range);
+  if (pct == null) return plainCell("–");
+  return meterCell(value.toFixed(1), pct);
 }
 
 /**
@@ -389,6 +412,31 @@ function renderUnmatched(unmatched) {
     .join("");
 }
 
+/** Apply the bounded column layout as normalised percentages of the table width. */
+function applyColumnLayout() {
+  const table = el("table");
+  if (!table) return;
+  table.style.minWidth = `${TABLE_MIN_WIDTH}px`;
+  const width = table.getBoundingClientRect().width;
+  if (!width) return;
+  const widths = resolveColumnWidths(TABLE_COLUMNS, width);
+  TABLE_COLUMNS.forEach((column, index) => {
+    const col = table.querySelector(`col.${column.cls}`);
+    if (col) col.style.width = `${(widths[index] / width) * 100}%`;
+  });
+}
+
+function wireColumnLayout() {
+  applyColumnLayout();
+  const table = el("table");
+  if (!table) return;
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(applyColumnLayout).observe(table);
+  } else {
+    window.addEventListener("resize", applyColumnLayout);
+  }
+}
+
 /**
  * Wire a segmented control: one handler per button, active state kept in sync,
  * and a re-render after the value changes.
@@ -457,5 +505,6 @@ function wireControls() {
   }
 }
 
+wireColumnLayout();
 wireControls();
 loadData(false);

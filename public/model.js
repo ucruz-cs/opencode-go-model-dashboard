@@ -115,6 +115,49 @@ function compareValues(av, bv, dir) {
 }
 
 /**
+ * Resolve fixed-layout column widths from percentage shares plus optional pixel
+ * minimums and caps. Widths are kept within bounds, and any remaining space is
+ * redistributed proportionally across columns not yet at a bound.
+ */
+export function resolveColumnWidths(columns, totalWidth) {
+  const shareTotal = columns.reduce((sum, column) => sum + column.share, 0);
+  if (!(totalWidth > 0) || !(shareTotal > 0)) return columns.map(() => 0);
+
+  const minTotal = columns.reduce((sum, column) => sum + (column.min ?? 0), 0);
+  const available = Math.max(totalWidth, minTotal);
+  const base = columns.map(
+    (column) => (available * column.share) / shareTotal,
+  );
+  const inBounds = base.every((width, index) => {
+    const { min, cap } = columns[index];
+    return (min == null || width >= min) && (cap == null || width <= cap);
+  });
+  if (inBounds) return base;
+
+  const widthsAt = (lambda) =>
+    columns.map((column) => {
+      let width = lambda * column.share;
+      if (column.min != null && width < column.min) width = column.min;
+      if (column.cap != null && width > column.cap) width = column.cap;
+      return width;
+    });
+  const totalAt = (lambda) =>
+    widthsAt(lambda).reduce((sum, width) => sum + width, 0);
+
+  let low = 0;
+  let high = 1;
+  while (totalAt(high) < available && high < 1e12) high *= 2;
+  if (totalAt(high) < available) return widthsAt(high);
+
+  for (let i = 0; i < 80; i += 1) {
+    const mid = (low + high) / 2;
+    if (totalAt(mid) < available) low = mid;
+    else high = mid;
+  }
+  return widthsAt((low + high) / 2);
+}
+
+/**
  * Order table rows by a priority chain: the selected column in its chosen
  * direction, then Intelligence descending, then tokens/month descending
  * (skipping whichever of the two is already the selected column).
@@ -249,6 +292,27 @@ export function tokenRange(rows) {
 export function tokenBarPercent(pricing, range) {
   if (!pricing || isUnlimitedPricing(pricing)) return null;
   const value = pricing.monthlyTokens;
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const { min, max } = range ?? {};
+  if (min == null || max == null || max <= min) return 0;
+  return Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+}
+
+/** Lowest and highest finite intelligence scores among the supplied rows. */
+export function intelligenceRange(rows) {
+  let min = null;
+  let max = null;
+  for (const row of rows) {
+    const value = row.metrics?.intelligence;
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    if (min === null || value < min) min = value;
+    if (max === null || value > max) max = value;
+  }
+  return { min, max };
+}
+
+/** Bar width for a finite intelligence score; missing scores are null. */
+export function intelligenceBarPercent(value, range) {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const { min, max } = range ?? {};
   if (min == null || max == null || max <= min) return 0;

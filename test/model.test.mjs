@@ -8,12 +8,15 @@ import {
   fmtBlended,
   fmtTokens,
   fmtTokensValue,
+  intelligenceBarPercent,
+  intelligenceRange,
   median,
   niceCeil,
   paretoFrontier,
   pickAllRounder,
   promoBadge,
   refreshCreatorColors,
+  resolveColumnWidths,
   sortRows,
   tierVariants,
   tokenBarPercent,
@@ -391,6 +394,97 @@ test("tokenBarPercent uses zero-width bars when finite values are equal", () => 
     tokenBarPercent({ unlimited: false, monthlyTokens: 200 }, range),
     0,
   );
+});
+
+test("intelligenceRange spans only finite scores from the supplied rows", () => {
+  const rows = [
+    row("low", { intelligence: 40 }),
+    row("missing", { intelligence: null }),
+    row("high", { intelligence: 70 }),
+    row("mid", { intelligence: 55 }),
+  ];
+  assert.deepEqual(intelligenceRange(rows), { min: 40, max: 70 });
+  assert.deepEqual(intelligenceRange([row("missing")]), {
+    min: null,
+    max: null,
+  });
+  assert.deepEqual(intelligenceRange([]), { min: null, max: null });
+});
+
+test("intelligenceBarPercent scales from the view minimum to maximum", () => {
+  const range = { min: 40, max: 70 };
+
+  assert.equal(intelligenceBarPercent(40, range), 0);
+  assert.equal(intelligenceBarPercent(55, range), 50);
+  assert.equal(intelligenceBarPercent(70, range), 100);
+  assert.equal(intelligenceBarPercent(30, range), 0);
+  assert.equal(intelligenceBarPercent(80, range), 100);
+  assert.equal(intelligenceBarPercent(null, range), null);
+});
+
+test("intelligenceBarPercent uses zero-width bars when scores are equal", () => {
+  const rows = [
+    row("a", { intelligence: 50 }),
+    row("b", { intelligence: 50 }),
+  ];
+  const range = intelligenceRange(rows);
+
+  assert.deepEqual(range, { min: 50, max: 50 });
+  assert.equal(intelligenceBarPercent(50, range), 0);
+});
+
+function widthSet(values) {
+  return {
+    equal(expected) {
+      assert.equal(values.length, expected.length);
+      values.forEach((value, index) => {
+        assert.ok(
+          Math.abs(value - expected[index]) < 1e-6,
+          `width ${index}: ${value} != ${expected[index]}`,
+        );
+      });
+    },
+  };
+}
+
+test("resolveColumnWidths preserves base shares within bounds", () => {
+  const columns = [
+    { share: 20, min: 100 },
+    { share: 30, min: 100, cap: 400 },
+    { share: 50, min: 100, cap: 600 },
+  ];
+  assert.deepEqual(resolveColumnWidths(columns, 1000), [200, 300, 500]);
+});
+
+test("resolveColumnWidths redistributes capped space across uncapped columns", () => {
+  const columns = [
+    { share: 20 },
+    { share: 30 },
+    { share: 50, cap: 100 },
+  ];
+  widthSet(resolveColumnWidths(columns, 1000)).equal([360, 540, 100]);
+});
+
+test("resolveColumnWidths enforces minimum and maximum widths together", () => {
+  const columns = [
+    { share: 10, min: 150 },
+    { share: 30, min: 100 },
+    { share: 60, min: 100, cap: 400 },
+  ];
+  widthSet(resolveColumnWidths(columns, 1000)).equal([150, 450, 400]);
+});
+
+test("resolveColumnWidths handles zero width and proportional shares", () => {
+  assert.deepEqual(resolveColumnWidths([{ share: 50 }, { share: 50 }], 0), [0, 0]);
+  widthSet(
+    resolveColumnWidths(
+      [
+        { share: 1 },
+        { share: 1, cap: 100 },
+      ],
+      1000,
+    ),
+  ).equal([900, 100]);
 });
 
 test("paretoFrontier keeps only non-dominated points, ordered left to right", () => {
