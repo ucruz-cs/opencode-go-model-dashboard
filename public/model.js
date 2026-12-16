@@ -230,6 +230,31 @@ export function fmtTokens(pricing) {
   return fmtTokensValue(pricing.monthlyTokens);
 }
 
+/** Lowest and highest finite tokens/month among the supplied table rows. */
+export function tokenRange(rows) {
+  let min = null;
+  let max = null;
+  for (const row of rows) {
+    const pricing = row.pricing;
+    if (!pricing || isUnlimitedPricing(pricing)) continue;
+    const value = pricing.monthlyTokens;
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    if (min === null || value < min) min = value;
+    if (max === null || value > max) max = value;
+  }
+  return { min, max };
+}
+
+/** Bar width for a finite tokens/month value; unlimited or missing is null. */
+export function tokenBarPercent(pricing, range) {
+  if (!pricing || isUnlimitedPricing(pricing)) return null;
+  const value = pricing.monthlyTokens;
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const { min, max } = range ?? {};
+  if (min == null || max == null || max <= min) return 0;
+  return Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+}
+
 /** Only show a promo while its scheduled price change is still ahead. */
 function activePromo(promo) {
   const startsAt = promo?.startsAt ? Date.parse(promo.startsAt) : NaN;

@@ -23,7 +23,7 @@ A banner appears at the top of the page when a fetch fails, when a cache is bein
 | **Intelligence** | AA Intelligence Index, with a bar relative to the best model on the page. |
 | **Engineering** | AA Engineering Index: engineering knowledge, science, reasoning, agentic coding and agentic knowledge work. |
 | **Effective $/1M tok** | Blended token price under the measured traffic mix. |
-| **Tokens / mo** | How many effective tokens the selected plan's allowance buys. |
+| **Tokens / mo** | How many effective tokens the selected plan's allowance buys. The bar spans the lowest to highest finite allowance in the current view; `∞` has no bar. |
 | **Data retention** | `ZDR` (zero-day retention), a day count such as `30d` (retained but not trained on), or `Contrib` (prompts may be used for training). Hover for the full detail. |
 | **Source** | Link to the model's page on Artificial Analysis. |
 

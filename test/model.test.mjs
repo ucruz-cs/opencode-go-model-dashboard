@@ -16,6 +16,8 @@ import {
   refreshCreatorColors,
   sortRows,
   tierVariants,
+  tokenBarPercent,
+  tokenRange,
   variantLabel,
 } from "../public/model.js";
 
@@ -330,6 +332,65 @@ test("sortRows preserves source order when every criterion ties", () => {
 
   assert.deepEqual(output, input);
   assert.notEqual(output, input);
+});
+
+test("tokenRange spans only finite allowances from the supplied rows", () => {
+  const rows = [
+    row("unlimited", { unlimited: true }),
+    row("low", { tokens: 100 }),
+    row("missing", { tokens: null }),
+    row("high", { tokens: 500 }),
+    row("mid", { tokens: 250 }),
+  ];
+  assert.deepEqual(tokenRange(rows), { min: 100, max: 500 });
+  assert.deepEqual(
+    tokenRange([
+      row("unlimited", { unlimited: true }),
+      row("missing", { tokens: null }),
+    ]),
+    { min: null, max: null },
+  );
+  assert.deepEqual(tokenRange([]), { min: null, max: null });
+});
+
+test("tokenBarPercent scales from the view minimum to maximum", () => {
+  const range = { min: 100, max: 500 };
+  const finite = (tokens) => ({ unlimited: false, monthlyTokens: tokens });
+
+  assert.equal(tokenBarPercent(finite(100), range), 0);
+  assert.equal(tokenBarPercent(finite(300), range), 50);
+  assert.equal(tokenBarPercent(finite(500), range), 100);
+  assert.equal(tokenBarPercent(finite(50), range), 0);
+  assert.equal(tokenBarPercent(finite(600), range), 100);
+});
+
+test("tokenBarPercent is null for unlimited or missing pricing", () => {
+  const range = { min: 100, max: 500 };
+
+  assert.equal(
+    tokenBarPercent({ unlimited: true, monthlyTokens: null }, range),
+    null,
+  );
+  assert.equal(
+    tokenBarPercent({ blended: 0, monthlyTokens: null }, range),
+    null,
+  );
+  assert.equal(
+    tokenBarPercent({ unlimited: false, monthlyTokens: null }, range),
+    null,
+  );
+  assert.equal(tokenBarPercent(null, range), null);
+});
+
+test("tokenBarPercent uses zero-width bars when finite values are equal", () => {
+  const rows = [row("a", { tokens: 200 }), row("b", { tokens: 200 })];
+  const range = tokenRange(rows);
+
+  assert.deepEqual(range, { min: 200, max: 200 });
+  assert.equal(
+    tokenBarPercent({ unlimited: false, monthlyTokens: 200 }, range),
+    0,
+  );
 });
 
 test("paretoFrontier keeps only non-dominated points, ordered left to right", () => {

@@ -16,6 +16,8 @@ import {
   refreshCreatorColors,
   sortRows,
   tierVariants,
+  tokenBarPercent,
+  tokenRange,
   variantLabel,
 } from "./model.js";
 import { drawUsageChart } from "./chart.js";
@@ -198,6 +200,7 @@ function render() {
   currentVariants = variants;
   const unmatched = filteredUnmatched();
   const maxIntelligence = maxIntelligenceOf(models);
+  const tokensScale = tokenRange(variants);
 
   // Colour palette is built from the full set so colours stay stable when the
   // privacy filter changes; the legend only lists creators that are visible.
@@ -205,7 +208,7 @@ function render() {
 
   renderStats(models, variants, unmatched);
   renderVariantNote(models, variants);
-  renderTable(variants, maxIntelligence);
+  renderTable(variants, maxIntelligence, tokensScale);
   renderLegend(models);
   renderCharts(variants);
   renderUnmatched(unmatched);
@@ -249,7 +252,11 @@ function creatorCell(m) {
   )}"></span>${escapeHtml(m.creator ?? "–")}`;
 }
 
-function renderTable(rows = currentVariants, max = maxIntelligenceOf(rows)) {
+function renderTable(
+  rows = currentVariants,
+  max = maxIntelligenceOf(rows),
+  tokensScale = tokenRange(rows),
+) {
   const tbody = el("table").querySelector("tbody");
   tbody.innerHTML = "";
 
@@ -262,12 +269,20 @@ function renderTable(rows = currentVariants, max = maxIntelligenceOf(rows)) {
       <td class="num">${scoreCell(m.metrics.intelligence, max)}</td>
       <td class="num">${fmt.num(m.metrics.engineering)}</td>
       <td class="num">${fmtBlended(p)}</td>
-      <td class="num">${fmtTokens(p)}</td>
+      <td class="num">${tokensCell(p, tokensScale)}</td>
       <td>${zdrCell(m.privacy)}</td>
       <td><a href="${m.url}" target="_blank" rel="noopener">AA ↗</a></td>
     `;
     tbody.appendChild(tr);
   }
+}
+
+/** Tokens/month cell with a bar scaled from the lowest to highest view value. */
+function tokensCell(pricing, range) {
+  const pct = tokenBarPercent(pricing, range);
+  if (pct == null) return fmtTokens(pricing);
+  return `<div class="bar-wrap"><span>${fmtTokens(pricing)}</span>
+    <span class="bar-track"><span class="bar" style="width:${pct}%"></span></span></div>`;
 }
 
 function scoreCell(value, max) {
