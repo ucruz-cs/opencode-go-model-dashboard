@@ -208,7 +208,8 @@ test("parseGoData builds pricing, plans, tiers and privacy", () => {
   assert.equal(model.displayName, "Alpha 1");
   assert.ok(!("name" in model));
   assert.ok(!("tier" in model));
-  assert.ok(!("canonicalId" in model));
+  assert.equal(model.canonicalId, null);
+  assert.equal(model.releaseDate, null);
 
   assert.equal(model.pricing, model.plans.go);
   assert.equal(model.pricing.blended, 0.16585);
@@ -247,6 +248,19 @@ test("parseGoData marks a zero-price model without allowance as unlimited", () =
   assert.equal(model.privacy.training, "Yes");
   assert.equal(model.privacy.retention, "Not ZDR");
   assert.equal(model.privacy.group, "contributor");
+});
+
+test("parseGoData keeps canonical id and release date for matching", () => {
+  const { models } = parseGoData({
+    data: [
+      goEndpointModel({
+        canonical_id: "provider/model-1214",
+        release_date: "2026-12-14",
+      }),
+    ],
+  });
+  assert.equal(models[0].canonicalId, "provider/model-1214");
+  assert.equal(models[0].releaseDate, "2026-12-14");
 });
 
 test("parseGoData keeps non-chat types for the matcher to filter", () => {

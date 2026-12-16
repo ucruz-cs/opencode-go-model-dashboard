@@ -18,7 +18,7 @@ Artificial Analysis speed and latency measurements are deliberately excluded: th
 
 The dashboard is built once at startup and then frozen in memory. Nothing is re-fetched until you press **Refresh** (or call `POST /api/refresh`):
 
-- `cache/go.json` — parsed Go models and retention, tagged with `CACHE_VERSION` (currently `1.9` in `lib/goLimits.mjs`). Reused on every start; fetched live on Refresh, when the file is missing or empty, or when the version does not match.
+- `cache/go.json` — parsed Go models and retention, tagged with `CACHE_VERSION` (currently `1.10` in `lib/goLimits.mjs`). Reused on every start; fetched live on Refresh, when the file is missing or empty, or when the version does not match.
 - `cache/aa.json` — the full AA catalogue, tagged with `AA_CACHE_VERSION` (currently `2` in `lib/aaModels.mjs`). Same policy, plus one extra rule: a cached payload written for a different benchmark-suite version is refreshed once on startup. An empty catalogue is treated as no cache so a failed fetch is retried instead of being served forever.
 
 Both version checks compare for equality; bump the constant whenever the cached payload shape or the parser's meaning changes. Neither file is committed or redistributed — see the licensing section of the README.
@@ -31,15 +31,18 @@ The Go endpoint also lists decision and embedding models. Artificial Analysis' l
 
 ## Matching Go models to Artificial Analysis
 
-Names differ between the catalogues — `qwen3.8-flash` against AA's `qwen3-8-flash-next`, or AA's `(High)` / `(Max)` effort variants — so both sides are reduced to a comparable key:
+Names differ between the catalogues — `qwen3.8-flash` against AA's `qwen3-8-flash-next`, or AA's `(High)` / `(Max)` effort variants — so the matcher resolves each Go model in confidence order:
 
-- both names keep letters and digits only, lowercased;
-- AA slugs drop 4+ digit date stamps (`0813`, `20250902`) and effort words (`high`, `max`, `medium`, `thinking`, …) and are ranked by how much was stripped;
-- Go names drop `free`, `preview` and `contributor` suffixes.
+- **Canonical id** — the Go endpoint's `canonical_id` (`provider/model`) is matched against AA display names and slugs. This also links serving tiers: `deepseek-v4.1-flash-fast` shares the base model's `canonical_id`, so it maps to the same AA benchmark while keeping its own higher price. A distinct future `Fast` model with its own canonical id does not collide.
+- **Display name**, then **Go id**.
+- **Creator-rebased names** — when the Go canonical provider matches an AA `model_creator.name`, a leading creator prefix is removed (`tencent-hy4` → `hy4`, `reflection-beam` → `beam`).
+- **Date-stamp fallback** — only when no Go identity string carries a 4+ digit checkpoint; 4+ digit date stamps (`0813`, `20250902`) are then ignored on both sides.
 
-When several AA entries collapse to the same key, the matcher prefers the plain slug, then the higher reasoning effort, then the shorter slug.
+Names are tokenised to lowercase letters and digits (`non-reasoning` normalised); AA display names drop only a trailing parenthetical such as `(Max)`, `(High)` or `(0902)`, and Go names drop trailing packaging labels `free`, `preview` and `contributor`. Identity words such as `fast`, `ultra`, `next`, `max` or `flash` are **never** stripped. A checkpointed Go name (`1214`, `1017`…) never falls back to a different AA checkpoint; it stays unmatched until AA lists it.
 
-Rare mismatches can be pinned in [`overrides.json`](../overrides.json), keyed by the **Go model id**. Values may be a slug or an object with a note:
+When several AA entries share a name key, the matcher prefers the plain slug (fewer date/effort tokens), then the higher reasoning effort, then the shorter slug and closest release date.
+
+Rare genuine mismatches can be pinned in [`overrides.json`](../overrides.json), keyed by the **Go model id**. Values may be a slug or an object with a note:
 
 ```json
 {

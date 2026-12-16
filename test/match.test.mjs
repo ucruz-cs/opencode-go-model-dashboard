@@ -131,6 +131,104 @@ test("buildDashboard matches across AA date stamps and Go suffixes", () => {
   );
 });
 
+test("buildDashboard maps serving tiers through a shared canonical id", () => {
+  const canonicalId = "deepseek/deepseek-v4.1-flash-1214";
+  const dashboard = build(
+    [
+      goModel("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", {
+        canonicalId,
+        releaseDate: "2026-12-14",
+      }),
+      goModel("deepseek-v4.1-flash-fast", "DeepSeek V4.1 Flash 1214 Fast", {
+        canonicalId,
+        releaseDate: "2026-12-15",
+      }),
+    ],
+    [
+      aaModel("deepseek-v4-1-flash", "DeepSeek V4.1 Flash 1214 (Max)", {
+        release_date: "2026-12-14",
+      }),
+    ],
+  );
+  assert.equal(dashboard.counts.matched, 2);
+  assert.deepEqual(
+    dashboard.models.map((m) => m.aaSlug),
+    ["deepseek-v4-1-flash", "deepseek-v4-1-flash"],
+  );
+});
+
+test("buildDashboard does not strip Fast from a distinct model", () => {
+  const dashboard = build(
+    [goModel("foo-flash-fast", "Foo Flash Fast", {
+      canonicalId: "provider/foo-flash-fast",
+    })],
+    [aaModel("foo-flash", "Foo Flash (Max)")],
+  );
+  assert.equal(dashboard.counts.matched, 0);
+  assert.equal(dashboard.counts.unmatched, 1);
+});
+
+test("buildDashboard matches creator-prefixed AA slugs and names", () => {
+  const hy4 = goModel("hy4", "Hy4", { canonicalId: "tencent/hy4" });
+  const beam = goModel("beam-contributor", "Beam Contributor", {
+    canonicalId: "reflection/beam-1.0-501b-a23b",
+  });
+  const dashboard = build(
+    [hy4, beam],
+    [
+      aaModel("tencent-hy4", "Tencent Hy4", {
+        model_creator: { name: "Tencent" },
+      }),
+      aaModel("reflection-beam", "Beam 1.0", {
+        model_creator: { name: "Reflection" },
+      }),
+    ],
+  );
+  assert.deepEqual(
+    dashboard.models.map((m) => m.aaSlug).sort(),
+    ["reflection-beam", "tencent-hy4"],
+  );
+});
+
+test("buildDashboard leaves a dated Go checkpoint unmatched while AA lacks it", () => {
+  const dashboard = build(
+    [
+      goModel("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", {
+        canonicalId: "deepseek/deepseek-v4.1-flash-1214",
+        releaseDate: "2026-12-14",
+      }),
+    ],
+    [
+      aaModel("deepseek-v4-1-flash-1017", "DeepSeek V4.1 Flash 1017 (Max)", {
+        release_date: "2026-10-17",
+      }),
+      aaModel("deepseek-v4-1-flash-0910", "DeepSeek V4.1 Flash (Max)", {
+        release_date: "2026-09-10",
+      }),
+    ],
+  );
+  assert.equal(dashboard.counts.matched, 0);
+  assert.equal(dashboard.counts.unmatched, 1);
+});
+
+test("buildDashboard does not strip extra identity words like Next", () => {
+  const dashboard = build(
+    [
+      goModel("qwen3.8-flash", "Qwen3.8 Flash", {
+        canonicalId: "alibaba/qwen3.8-flash",
+      }),
+    ],
+    [
+      aaModel("qwen3-8-flash-next", "Qwen3.8-Flash-Next", {
+        model_creator: { name: "Alibaba" },
+        release_date: "2026-08-26",
+      }),
+    ],
+  );
+  assert.equal(dashboard.counts.matched, 0);
+  assert.equal(dashboard.counts.unmatched, 1);
+});
+
 test("buildDashboard applies an explicit override and carries its note", () => {
   const overrides = new Map([
     ["alias-id", { slug: "real-slug", note: "manual mapping" }],

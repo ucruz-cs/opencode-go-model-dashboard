@@ -1,27 +1,7 @@
 {
-  "_comment": "Manual mapping from an OpenCode Go model id to an Artificial Analysis model slug. Values may be a slug string or { slug, note }. Use this for models whose names differ between the two catalogues.",
+  "_comment": "Manual mapping from an OpenCode Go model id to an Artificial Analysis model slug. Values may be a slug string or { slug, note }. Use this only for models whose names genuinely differ between the two catalogues; canonical ids, creator-prefixed slugs and effort variants are matched automatically.",
   "qwen3.8-flash": {
     "slug": "qwen3-8-flash-next",
     "note": "AA only lists the 'Qwen3.8-Flash-Next' variant"
-  },
-  "deepseek-v4.1-flash": {
-    "slug": "deepseek-v4-1-flash",
-    "note": "AA lists the 2026-12-14 (1214) checkpoint under its plain slug"
-  },
-  "deepseek-v4.1-flash-fast": {
-    "slug": "deepseek-v4-1-flash",
-    "note": "Same 1214 weights as DeepSeek V4.1 Flash, served as a higher-throughput tier at 2x the token price; AA has no separate Fast entry"
-  },
-  "beam-contributor": {
-    "slug": "reflection-beam",
-    "note": "Go serves Beam 1.0 (reflection/beam-1.0-501b-a23b) free for a limited time"
-  },
-  "hy4": {
-    "slug": "tencent-hy4",
-    "note": "AA lists the stable Tencent Hy4 under a creator-prefixed slug"
-  },
-  "hy4-flash": {
-    "slug": "tencent-hy4-flash",
-    "note": "AA lists Tencent's Hy4 Flash under a creator-prefixed slug"
   }
 }
